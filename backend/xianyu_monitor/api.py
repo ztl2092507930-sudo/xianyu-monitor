@@ -2,7 +2,7 @@ from fastapi import FastAPI, WebSocket, HTTPException
 from pydantic import BaseModel, Field
 
 from xianyu_monitor.models import Task, TaskCreate, TaskUpdate
-from xianyu_monitor.push import PushHub
+from xianyu_monitor.push import PushHub, _match_to_event
 
 
 def create_app(*, task_repo, match_repo, health_repo, push_hub: PushHub, scanner=None) -> FastAPI:
@@ -54,6 +54,19 @@ def create_app(*, task_repo, match_repo, health_repo, push_hub: PushHub, scanner
             setattr(existing, k, v)
         task_repo.upsert(existing)
         return _task_to_dict(existing)
+
+    @app.get("/matches")
+    def list_matches(since: int = 0, limit: int = 100):
+        # since：返回 id > since 的 match（0=全部）；负值按 0 处理。
+        # limit：钳制到 [1, 200]，避免一次拉太多。
+        if since < 0:
+            since = 0
+        if limit < 1:
+            limit = 1
+        if limit > 200:
+            limit = 200
+        # 复用 WS 事件格式（event_id=match id），App 可拿最大 event_id 作 WS 重连书签。
+        return [_match_to_event(m) for m in match_repo.list_since(since, limit=limit)]
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):

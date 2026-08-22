@@ -171,3 +171,87 @@ def test_patch_empty_body_returns_task_unchanged():
     assert body["keyword"] == "Z6"
     assert body["price_min"] == 5000
     assert body["enabled"] is True
+
+
+def _seed_matches(match_repo, n):
+    """插入 n 条 match，返回自增 id 列表。"""
+    ids = []
+    for i in range(n):
+        mid = match_repo.insert(Match(id=None, task_id=1, item_id=f"i{i}",
+                                       title=f"T{i}", price=i, url=f"u{i}",
+                                       image=None, created_at=float(i)))
+        ids.append(mid)
+    return ids
+
+
+def test_list_matches_empty_returns_empty_list():
+    app, hub, _, _ = _build_app()
+    client = TestClient(app)
+    r = client.get("/matches")
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_list_matches_returns_all_in_id_order():
+    app, hub, match_repo, _ = _build_app()
+    _seed_matches(match_repo, 3)
+    client = TestClient(app)
+    r = client.get("/matches")
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 3
+    # id 升序
+    eids = [m["event_id"] for m in data]
+    assert eids == sorted(eids)
+    assert data[0]["item_id"] == "i0"
+    assert data[0]["title"] == "T0"
+    assert data[0]["price"] == 0
+    assert data[0]["url"] == "u0"
+
+
+def test_list_matches_since_filters_lower_ids():
+    app, hub, match_repo, _ = _build_app()
+    ids = _seed_matches(match_repo, 3)   # e.g. [1,2,3]
+    since = ids[0]
+    client = TestClient(app)
+    r = client.get(f"/matches?since={since}")
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 2
+    assert all(m["event_id"] > since for m in data)
+
+
+def test_list_matches_limit_caps_count():
+    app, hub, match_repo, _ = _build_app()
+    _seed_matches(match_repo, 5)
+    client = TestClient(app)
+    r = client.get("/matches?limit=2")
+    assert r.status_code == 200
+    assert len(r.json()) == 2
+
+
+def test_list_matches_limit_zero_clamped_to_one():
+    app, hub, match_repo, _ = _build_app()
+    _seed_matches(match_repo, 3)
+    client = TestClient(app)
+    r = client.get("/matches?limit=0")
+    assert r.status_code == 200
+    assert len(r.json()) == 1
+
+
+def test_list_matches_limit_huge_capped_upper_bound():
+    app, hub, match_repo, _ = _build_app()
+    _seed_matches(match_repo, 3)
+    client = TestClient(app)
+    r = client.get("/matches?limit=99999")
+    assert r.status_code == 200
+    assert len(r.json()) == 3   # cap 是上界，实际只有 3 条
+
+
+def test_list_matches_negative_since_treated_as_zero():
+    app, hub, match_repo, _ = _build_app()
+    _seed_matches(match_repo, 2)
+    client = TestClient(app)
+    r = client.get("/matches?since=-5")
+    assert r.status_code == 200
+    assert len(r.json()) == 2
