@@ -41,10 +41,19 @@ def _default_runner(args: list[str]) -> str:
 
     args[0] 为裸名 'xianyu' 时，自动替换为 _find_xianyu_bin() 解析到的路径，
     以兼容 Python Scripts 目录不在 PATH 的环境。
+
+    强制子进程用 UTF-8 输出（PYTHONIOENCODING=utf-8）并按 UTF-8 解码 stdout，
+    避免 Windows 默认 GBK 编码下 xianyu-cli 的 print() 遇到 ¥ 等字符崩溃。
     """
     if args and args[0] == "xianyu":
         args = [_find_xianyu_bin()] + args[1:]
-    proc = subprocess.run(args, capture_output=True, text=True, timeout=180)
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    proc = subprocess.run(
+        args, capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
+        timeout=180, env=env,
+    )
     if proc.returncode != 0:
         raise RuntimeError(f"xianyu-cli exited {proc.returncode}: {proc.stderr.strip()}")
     return proc.stdout

@@ -189,9 +189,34 @@ def test_default_runner_replaces_bare_xianyu_with_resolved_bin(monkeypatch):
 
     def fake_run(args, **kw):
         captured["args"] = args
+        captured.update(kw)
         return FakeProc()
 
     monkeypatch.setattr(_sp, "run", fake_run)
     xianyu_cli._default_runner(["xianyu", "status"])
     assert captured["args"][0] == "/resolved/xianyu.exe"
     assert captured["args"][1] == "status"
+
+
+def test_default_runner_forces_utf8_to_avoid_gbk_crash(monkeypatch):
+    """xianyu-cli 在 Windows 默认 GBK 编码下 print 含 ¥ 等字符会崩，
+    必须给子进程设 PYTHONIOENCODING=utf-8 并按 utf-8 解码。"""
+    captured = {}
+
+    import subprocess as _sp
+
+    class FakeProc:
+        returncode = 0
+        stdout = "[]"
+        stderr = ""
+
+    def fake_run(args, **kw):
+        captured.update(kw)
+        return FakeProc()
+
+    monkeypatch.setattr(_sp, "run", fake_run)
+    xianyu_cli._default_runner(["xianyu", "search", "k"])
+    assert captured.get("encoding") == "utf-8"
+    assert captured.get("errors") == "replace"
+    env = captured.get("env") or {}
+    assert env.get("PYTHONIOENCODING") == "utf-8"
