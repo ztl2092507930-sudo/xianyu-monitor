@@ -76,3 +76,40 @@ async def test_broadcast_skips_dead_connection():
                               price=1, url="u", image=None, created_at=0.0))
     # 死连接被自动清理，不抛异常
     assert ws not in hub._clients
+
+
+class FakeMatchRepo:
+    """记录 list_since 调用；返回预设的 matches。"""
+
+    def __init__(self, matches_by_since):
+        # matches_by_since: dict[int, list[Match]]  key=since
+        self._data = matches_by_since
+        self.calls = []
+
+    def list_since(self, after_id: int, limit: int = 100):
+        self.calls.append((after_id, limit))
+        return list(self._data.get(after_id, []))
+
+
+@pytest.mark.asyncio
+async def test_connect_replays_missed_matches_when_last_event_id_positive():
+    m1 = Match(id=10, task_id=1, item_id="a", title="t1", price=1, url="u1", image=None, created_at=1.0)
+    m2 = Match(id=11, task_id=1, item_id="b", title="t2", price=2, url="u2", image=None, created_at=2.0)
+    repo = FakeMatchRepo({5: [m1, m2]})
+    ws = FakeWebSocket()
+    hub = PushHub(match_repo=repo)
+    await hub.connect(ws, last_event_id=5)
+    assert (5, 100) in repo.calls
+    assert [e["event_id"] for e in ws.sent] == [10, 11]
+
+
+@pytest.mark.asyncio
+async def test_connect_does_not_replay_when_last_event_id_zero():
+    """首次连接（App 还没收到过任何事件）不补发历史，避免轰炸。"""
+    repo = FakeMatchRepo({0: [Match(id=1, task_id=1, item_id="a", title="t",
+                                    price=1, url="u", image=None, created_at=0.0)]})
+    ws = FakeWebSocket()
+    hub = PushHub(match_repo=repo)
+    await hub.connect(ws, last_event_id=0)
+    assert repo.calls == []
+    assert ws.sent == []

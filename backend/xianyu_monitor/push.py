@@ -25,6 +25,9 @@ class PushHub:
     async def connect(self, ws, last_event_id: int = 0) -> None:
         await ws.accept()
         self._clients.add(ws)
+        if self._match_repo and last_event_id > 0:
+            for m in self._match_repo.list_since(last_event_id, limit=100):
+                await ws.send_json(_match_to_event(m))
 
     def disconnect(self, ws) -> None:
         self._clients.discard(ws)
