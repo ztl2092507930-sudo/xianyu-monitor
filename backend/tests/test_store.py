@@ -115,3 +115,42 @@ def test_match_persists_fields():
     assert r.price == 500
     assert r.image == "https://x/img"
     assert r.created_at > 0
+
+
+from xianyu_monitor.models import Health
+from xianyu_monitor.store import HealthRepo
+
+
+def _healthrepo():
+    conn = get_connection(":memory:")
+    return conn, HealthRepo(conn)
+
+
+def test_health_get_unknown_returns_ok():
+    conn, repo = _healthrepo()
+    assert repo.get("xianyu") == Health(state="ok")
+
+
+def test_health_record_then_get():
+    conn, repo = _healthrepo()
+    repo.record("xianyu", Health(state="down", detail="boom"), fail_count=2)
+    h = repo.get("xianyu")
+    assert h.state == "down"
+    assert h.detail == "boom"
+
+
+def test_health_record_upserts():
+    conn, repo = _healthrepo()
+    repo.record("xianyu", Health(state="down"), fail_count=1)
+    repo.record("xianyu", Health(state="ok"), fail_count=0)
+    assert repo.get("xianyu").state == "ok"
+
+
+def test_health_inc_fail_counts():
+    conn, repo = _healthrepo()
+    assert repo.inc_fail("xianyu", "down", "e1") == 1
+    assert repo.inc_fail("xianyu", "down", "e2") == 2
+    assert repo.inc_fail("xianyu", "down", "e3") == 3
+    h = repo.get("xianyu")
+    assert h.state == "down"
+    assert h.detail == "e3"

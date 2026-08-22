@@ -3,7 +3,7 @@ import sqlite3
 import time
 from typing import Optional
 
-from xianyu_monitor.models import Task, Match
+from xianyu_monitor.models import Task, Match, Health
 
 
 def get_connection(path: str = "xianyu.db") -> sqlite3.Connection:
@@ -38,6 +38,13 @@ def init_schema(conn: sqlite3.Connection) -> None:
             url TEXT NOT NULL,
             image TEXT,
             created_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS source_health (
+            source_name TEXT PRIMARY KEY,
+            state TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT '',
+            fail_count INTEGER NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL
         );
         """
     )
@@ -140,3 +147,41 @@ class MatchRepo:
             )
             for r in rows
         ]
+
+
+class HealthRepo:
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+
+    def get(self, source_name: str) -> Health:
+        row = self.conn.execute(
+            "SELECT state, detail FROM source_health WHERE source_name=?",
+            (source_name,),
+        ).fetchone()
+        if row is None:
+            return Health(state="ok")
+        return Health(state=row["state"], detail=row["detail"])
+
+    def record(self, source_name: str, health: Health, fail_count: int = 0) -> None:
+        self.conn.execute(
+            "INSERT INTO source_health(source_name, state, detail, fail_count, updated_at) "
+            "VALUES(?,?,?,?,?) "
+            "ON CONFLICT(source_name) DO UPDATE SET state=excluded.state, detail=excluded.detail, "
+            "fail_count=excluded.fail_count, updated_at=excluded.updated_at",
+            (source_name, health.state, health.detail, fail_count, time.time()),
+        )
+        self.conn.commit()
+
+    def inc_fail(self, source_name: str, state: str, detail: str = "") -> int:
+        self.conn.execute(
+            "INSERT INTO source_health(source_name, state, detail, fail_count, updated_at) "
+            "VALUES(?,?,?,?,?) "
+            "ON CONFLICT(source_name) DO UPDATE SET state=excluded.state, detail=excluded.detail, "
+            "fail_count=source_health.fail_count+1, updated_at=excluded.updated_at",
+            (source_name, state, detail, 1, time.time()),
+        )
+        self.conn.commit()
+        row = self.conn.execute(
+            "SELECT fail_count FROM source_health WHERE source_name=?", (source_name,)
+        ).fetchone()
+        return row["fail_count"] if row else 0
