@@ -70,6 +70,10 @@ class TaskRepo:
         rows = self.conn.execute("SELECT * FROM tasks WHERE enabled = 1").fetchall()
         return [_row_to_task(r) for r in rows]
 
+    def list_all(self) -> list[Task]:
+        rows = self.conn.execute("SELECT * FROM tasks ORDER BY id ASC").fetchall()
+        return [_row_to_task(r) for r in rows]
+
     def upsert(self, task: Task) -> int:
         words = json.dumps(task.exclude_words)
         if task.id is None:
