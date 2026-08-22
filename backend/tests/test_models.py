@@ -33,3 +33,18 @@ def test_match_defaults():
     assert m.id is None
     assert m.image is None
     assert m.created_at == 0.0
+
+
+from xianyu_monitor.models import Health
+
+
+def test_health_defaults():
+    h = Health()
+    assert h.state == "ok"
+    assert h.detail == ""
+
+
+def test_health_states():
+    assert Health(state="rate_limited").state == "rate_limited"
+    assert Health(state="captcha", detail="need login").detail == "need login"
+    assert Health(state="down").state == "down"

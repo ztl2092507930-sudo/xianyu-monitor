@@ -31,3 +31,9 @@ class Match:
     image: Optional[str] = None
     created_at: float = 0.0
     id: Optional[int] = None
+
+
+@dataclass
+class Health:
+    state: str = "ok"      # ok | rate_limited | captcha | down
+    detail: str = ""
