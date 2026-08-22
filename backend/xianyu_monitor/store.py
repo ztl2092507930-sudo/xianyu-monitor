@@ -106,3 +106,37 @@ class SeenRepo:
     def is_empty(self) -> bool:
         row = self.conn.execute("SELECT 1 FROM seen_items LIMIT 1").fetchone()
         return row is None
+
+
+class MatchRepo:
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+
+    def insert(self, m: Match) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO matches(task_id, item_id, title, price, url, image, created_at) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (m.task_id, m.item_id, m.title, m.price, m.url, m.image,
+             m.created_at or time.time()),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def list_since(self, after_id: int = 0, limit: int = 100) -> list[Match]:
+        rows = self.conn.execute(
+            "SELECT * FROM matches WHERE id > ? ORDER BY id ASC LIMIT ?",
+            (after_id, limit),
+        ).fetchall()
+        return [
+            Match(
+                task_id=r["task_id"],
+                item_id=r["item_id"],
+                title=r["title"],
+                price=r["price"],
+                url=r["url"],
+                image=r["image"],
+                created_at=r["created_at"],
+                id=r["id"],
+            )
+            for r in rows
+        ]

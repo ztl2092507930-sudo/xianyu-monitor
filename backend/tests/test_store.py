@@ -74,3 +74,44 @@ def test_seen_is_empty():
     assert repo.is_empty() is True
     repo.is_new("a1")
     assert repo.is_empty() is False
+
+
+from xianyu_monitor.models import Match
+from xianyu_monitor.store import MatchRepo
+
+
+def _matchrepo() -> tuple[sqlite3.Connection, MatchRepo]:
+    conn = get_connection(":memory:")
+    return conn, MatchRepo(conn)
+
+
+def test_match_insert_returns_id():
+    conn, repo = _matchrepo()
+    mid = repo.insert(Match(task_id=1, item_id="a1", title="EOS R6", price=9000, url="u"))
+    assert mid > 0
+
+
+def test_match_list_since_filters_by_id():
+    conn, repo = _matchrepo()
+    m1 = repo.insert(Match(task_id=1, item_id="a1", title="t1", price=1, url="u1"))
+    m2 = repo.insert(Match(task_id=1, item_id="a2", title="t2", price=2, url="u2"))
+    all_rows = repo.list_since(0)
+    assert [r.id for r in all_rows] == [m1, m2]
+    after_m1 = repo.list_since(m1)
+    assert [r.id for r in after_m1] == [m2]
+    after_m2 = repo.list_since(m2)
+    assert after_m2 == []
+
+
+def test_match_persists_fields():
+    conn, repo = _matchrepo()
+    mid = repo.insert(Match(task_id=3, item_id="a9", title="T", price=500,
+                            url="https://x/a9", image="https://x/img"))
+    rows = repo.list_since(0)
+    r = rows[0]
+    assert r.id == mid
+    assert r.task_id == 3
+    assert r.item_id == "a9"
+    assert r.price == 500
+    assert r.image == "https://x/img"
+    assert r.created_at > 0
