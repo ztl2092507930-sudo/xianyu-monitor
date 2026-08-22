@@ -100,9 +100,23 @@ class XianyuCliItemSource:
             out = self._runner(["xianyu", "status"])
         except Exception as e:
             return Health(state="down", detail=str(e))
-        low = out.lower()
-        if "not logged in" in low or "未登录" in out or "not logged" in low:
-            return Health(state="captcha", detail="not logged in, run `xianyu login`")
-        if "logged in" in low or "已登录" in out:
+        # 新版 xianyu-cli 的 status 输出 JSON：
+        #   {"logged_in": bool, "cookie_count": int, "goofish_cookie_count": int, ...}
+        try:
+            data = json.loads(out)
+        except json.JSONDecodeError:
+            # 老版本/异常输出回退到字符串匹配
+            low = out.lower()
+            if "not logged in" in low or "未登录" in out or "not logged" in low:
+                return Health(state="captcha", detail="not logged in, run `xianyu login --qrcode`")
+            if "logged in" in low or "已登录" in out:
+                return Health(state="ok")
+            return Health(state="captcha", detail=f"login status unknown: {out.strip()[:120]}")
+        if not isinstance(data, dict):
+            return Health(state="captcha", detail=f"unexpected status payload: {out.strip()[:120]}")
+        logged_in = data.get("logged_in")
+        if logged_in is True:
             return Health(state="ok")
-        return Health(state="captcha", detail="login status unknown, run `xianyu login`")
+        if logged_in is False:
+            return Health(state="captcha", detail="not logged in, run `xianyu login --qrcode`")
+        return Health(state="captcha", detail=f"login status unknown: {out.strip()[:120]}")

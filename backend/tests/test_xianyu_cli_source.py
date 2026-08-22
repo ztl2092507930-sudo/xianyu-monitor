@@ -117,6 +117,33 @@ def test_health_captcha_when_unknown():
     assert _src(runner).health_check().state == "captcha"
 
 
+def test_health_ok_when_status_json_logged_in_true():
+    def runner(args):
+        return json.dumps({
+            "state_path": "/x.json", "exists": True,
+            "logged_in": True, "cookie_count": 12, "goofish_cookie_count": 3,
+        })
+    assert _src(runner).health_check().state == "ok"
+
+
+def test_health_captcha_when_status_json_logged_in_false():
+    def runner(args):
+        return json.dumps({
+            "state_path": "/x.json", "exists": False,
+            "logged_in": False, "cookie_count": 0, "goofish_cookie_count": 0,
+        })
+    h = _src(runner).health_check()
+    assert h.state == "captcha"
+    assert "xianyu login" in h.detail
+
+
+def test_health_captcha_when_status_json_missing_logged_in():
+    def runner(args):
+        return json.dumps({"state_path": "/x.json"})
+    h = _src(runner).health_check()
+    assert h.state == "captcha"
+
+
 def test_health_down_on_runner_error():
     def runner(args):
         raise RuntimeError("boom")
