@@ -1,0 +1,94 @@
+import json
+
+import pytest
+
+from xianyu_monitor.sources.xianyu_cli import XianyuCliItemSource
+
+
+def _src(runner, **kw):
+    return XianyuCliItemSource(runner=runner, pages=1, **kw)
+
+
+def test_search_parses_normalized_items():
+    payload = [
+        {"item_id": "a1", "title": "EOS R6", "price": "9500",
+         "link": "https://m.x/a1", "image_url": "https://m/x.jpg"},
+        {"item_id": "a2", "title": "EOS R6 99新", "price": "9000元",
+         "link": "https://m.x/a2", "image_url": None},
+    ]
+    captured = {}
+
+    def runner(args):
+        captured["args"] = args
+        return json.dumps(payload)
+
+    items = _src(runner).search("EOS R6", sort="newest")
+    assert [i.id for i in items] == ["a1", "a2"]
+    assert items[0].title == "EOS R6"
+    assert items[0].price == 9500
+    assert items[1].price == 9000
+    assert items[0].url == "https://m.x/a1"
+    assert items[0].image == "https://m/x.jpg"
+    assert items[1].image is None
+    # 参数构造
+    assert captured["args"][:3] == ["xianyu", "search", "EOS R6"]
+    assert "--sort" in captured["args"] and "latest" in captured["args"]
+    assert "--format" in captured["args"] and "json" in captured["args"]
+    assert "--no-dedupe" in captured["args"]
+
+
+def test_search_skips_items_without_id():
+    payload = [
+        {"item_id": "", "title": "x", "price": "1", "link": "u", "image_url": None},
+        {"item_id": "a1", "title": "y", "price": "2", "link": "u2", "image_url": None},
+    ]
+
+    def runner(args):
+        return json.dumps(payload)
+
+    assert [i.id for i in _src(runner).search("k")] == ["a1"]
+
+
+def test_search_non_json_raises():
+    def runner(args):
+        return "not json"
+
+    with pytest.raises(RuntimeError):
+        _src(runner).search("k")
+
+
+def test_search_non_list_returns_empty():
+    def runner(args):
+        return json.dumps({"not": "a list"})
+
+    assert _src(runner).search("k") == []
+
+
+def test_search_runner_error_propagates():
+    def runner(args):
+        raise RuntimeError("exit 1")
+
+    with pytest.raises(RuntimeError):
+        _src(runner).search("k")
+
+
+def test_price_parse_handles_garbage():
+    payload = [{"item_id": "a1", "title": "t", "price": "面议",
+                "link": "u", "image_url": None}]
+
+    def runner(args):
+        return json.dumps(payload)
+
+    assert _src(runner).search("k")[0].price == 0
+
+
+def test_storage_state_adds_flag():
+    captured = {}
+
+    def runner(args):
+        captured["args"] = args
+        return json.dumps([])
+
+    _src(runner, storage_state="./state.json").search("k")
+    assert "--storage-state" in captured["args"]
+    assert "./state.json" in captured["args"]
