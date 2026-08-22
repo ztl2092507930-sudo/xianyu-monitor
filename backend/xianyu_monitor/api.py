@@ -5,7 +5,7 @@ from xianyu_monitor.models import Task, TaskCreate, TaskUpdate
 from xianyu_monitor.push import PushHub, _match_to_event
 
 
-def create_app(*, task_repo, match_repo, health_repo, push_hub: PushHub, scanner=None) -> FastAPI:
+def create_app(*, task_repo, match_repo, health_repo, push_hub: PushHub, scanner=None, source_name: str = "default") -> FastAPI:
     app = FastAPI(title="xianyu-monitor")
 
     def _task_to_dict(t):
@@ -67,6 +67,12 @@ def create_app(*, task_repo, match_repo, health_repo, push_hub: PushHub, scanner
             limit = 200
         # 复用 WS 事件格式（event_id=match id），App 可拿最大 event_id 作 WS 重连书签。
         return [_match_to_event(m) for m in match_repo.list_since(since, limit=limit)]
+
+    @app.get("/health")
+    def get_health():
+        # 返回当前 source 的健康状态；HealthRepo.get 无记录时返回 ok。
+        h = health_repo.get(source_name)
+        return {"source": source_name, "state": h.state, "detail": h.detail}
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):

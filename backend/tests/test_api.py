@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from xianyu_monitor.api import create_app
-from xianyu_monitor.models import Match, Task
+from xianyu_monitor.models import Health, Match, Task
 from xianyu_monitor.push import PushHub
 from xianyu_monitor.store import get_connection, TaskRepo, MatchRepo, HealthRepo
 
@@ -255,3 +255,60 @@ def test_list_matches_negative_since_treated_as_zero():
     r = client.get("/matches?since=-5")
     assert r.status_code == 200
     assert len(r.json()) == 2
+
+
+def _build_app_with_health(source_name="default"):
+    """与 _build_app 相同，但额外返回 health_repo 供健康测试播种。"""
+    conn = get_connection(":memory:")
+    task_repo = TaskRepo(conn)
+    match_repo = MatchRepo(conn)
+    health_repo = HealthRepo(conn)
+    hub = PushHub(match_repo=match_repo)
+    app = create_app(task_repo=task_repo, match_repo=match_repo,
+                     health_repo=health_repo, push_hub=hub,
+                     source_name=source_name)
+    return app, hub, match_repo, task_repo, health_repo
+
+
+def test_health_returns_ok_when_no_record():
+    app, _, _, _, _ = _build_app_with_health()
+    client = TestClient(app)
+    r = client.get("/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["source"] == "default"
+    assert body["state"] == "ok"
+    assert body["detail"] == ""
+
+
+def test_health_returns_recorded_state_and_detail():
+    app, _, _, _, health_repo = _build_app_with_health()
+    health_repo.record("default", Health(state="captcha",
+                                         detail="not logged in"))
+    client = TestClient(app)
+    r = client.get("/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["state"] == "captcha"
+    assert body["detail"] == "not logged in"
+
+
+def test_health_reflects_latest_record_overwriting_previous():
+    app, _, _, _, health_repo = _build_app_with_health()
+    health_repo.record("default", Health(state="down", detail="boom"))
+    health_repo.record("default", Health(state="ok"))
+    client = TestClient(app)
+    r = client.get("/health")
+    assert r.json()["state"] == "ok"
+
+
+def test_health_uses_configured_source_name_isolated():
+    """配 source_name=xianyu；在 default 下记 down 不应影响 xianyu 源查询。"""
+    app, _, _, _, health_repo = _build_app_with_health(source_name="xianyu")
+    health_repo.record("default", Health(state="down", detail="other source"))
+    client = TestClient(app)
+    r = client.get("/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["source"] == "xianyu"
+    assert body["state"] == "ok"   # xianyu 源无记录 → ok
