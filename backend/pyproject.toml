@@ -6,6 +6,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+xianyu = ["xianyu-cli"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
