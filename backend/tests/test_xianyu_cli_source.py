@@ -1,7 +1,11 @@
 import json
+import os
+import shutil
+import sys
 
 import pytest
 
+from xianyu_monitor.sources import xianyu_cli
 from xianyu_monitor.sources.xianyu_cli import XianyuCliItemSource
 
 
@@ -117,3 +121,50 @@ def test_health_down_on_runner_error():
     def runner(args):
         raise RuntimeError("boom")
     assert _src(runner).health_check().state == "down"
+
+
+def test_find_xianyu_bin_prefers_which(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/local/bin/xianyu")
+    assert xianyu_cli._find_xianyu_bin() == "/usr/local/bin/xianyu"
+
+
+def test_find_xianyu_bin_falls_back_to_scripts_dir(monkeypatch, tmp_path):
+    base = tmp_path / "pyhome"
+    base.mkdir()
+    (base / "python.exe").write_text("")
+    (base / "Scripts").mkdir()
+    bin_path = base / "Scripts" / "xianyu.exe"
+    bin_path.write_text("")
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(sys, "executable", str(base / "python.exe"))
+    assert xianyu_cli._find_xianyu_bin() == str(bin_path)
+
+
+def test_find_xianyu_bin_falls_back_to_bare_name_when_nothing_found(monkeypatch, tmp_path):
+    base = tmp_path / "pyhome"
+    base.mkdir()
+    (base / "python.exe").write_text("")
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(sys, "executable", str(base / "python.exe"))
+    assert xianyu_cli._find_xianyu_bin() == "xianyu"
+
+
+def test_default_runner_replaces_bare_xianyu_with_resolved_bin(monkeypatch):
+    monkeypatch.setattr(xianyu_cli, "_find_xianyu_bin", lambda: "/resolved/xianyu.exe")
+    captured = {}
+
+    import subprocess as _sp
+
+    class FakeProc:
+        returncode = 0
+        stdout = "[]"
+        stderr = ""
+
+    def fake_run(args, **kw):
+        captured["args"] = args
+        return FakeProc()
+
+    monkeypatch.setattr(_sp, "run", fake_run)
+    xianyu_cli._default_runner(["xianyu", "status"])
+    assert captured["args"][0] == "/resolved/xianyu.exe"
+    assert captured["args"][1] == "status"

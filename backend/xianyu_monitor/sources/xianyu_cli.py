@@ -1,6 +1,9 @@
 import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 
 from xianyu_monitor.models import Health, Item
 
@@ -15,8 +18,32 @@ def _parse_price(raw) -> int:
     return int(float(m.group(0)))
 
 
+def _find_xianyu_bin() -> str:
+    """定位 xianyu 可执行文件。
+
+    优先用 PATH（shutil.which）；找不到则从 sys.executable 同级 Scripts 目录
+    找 xianyu.exe / xianyu（兼容 Windows 把 .exe 装在 Scripts 但 Scripts 不在
+    PATH 的情况）。仍找不到则返回裸名 'xianyu'，由 subprocess 自然报错。
+    """
+    found = shutil.which("xianyu")
+    if found:
+        return found
+    base = os.path.dirname(sys.executable)
+    for name in ("xianyu.exe", "xianyu"):
+        cand = os.path.join(base, "Scripts", name)
+        if os.path.isfile(cand):
+            return cand
+    return "xianyu"
+
+
 def _default_runner(args: list[str]) -> str:
-    """默认子进程执行器：跑 xianyu CLI，返回 stdout；非零退出抛异常。"""
+    """默认子进程执行器：跑 xianyu CLI，返回 stdout；非零退出抛异常。
+
+    args[0] 为裸名 'xianyu' 时，自动替换为 _find_xianyu_bin() 解析到的路径，
+    以兼容 Python Scripts 目录不在 PATH 的环境。
+    """
+    if args and args[0] == "xianyu":
+        args = [_find_xianyu_bin()] + args[1:]
     proc = subprocess.run(args, capture_output=True, text=True, timeout=180)
     if proc.returncode != 0:
         raise RuntimeError(f"xianyu-cli exited {proc.returncode}: {proc.stderr.strip()}")
