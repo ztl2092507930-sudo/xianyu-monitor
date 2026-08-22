@@ -1,4 +1,4 @@
-from xianyu_monitor.models import Item
+from xianyu_monitor.models import Health, Item
 
 
 class FakeItemSource:
@@ -16,3 +16,6 @@ class FakeItemSource:
         batch = seq[i % len(seq)]
         self._idx[keyword] = i + 1
         return list(batch)
+
+    def health_check(self) -> Health:
+        return Health(state="ok")

@@ -31,3 +31,12 @@ def test_does_not_mutate_input_batches():
     assert out is not batch
     out.append(_item("x"))
     assert [i.id for i in src.search("k")] == ["a"]
+
+
+from xianyu_monitor.models import Health
+from xianyu_monitor.sources.fake import FakeItemSource
+
+
+def test_fake_health_check_ok():
+    src = FakeItemSource({"k": [[]]})
+    assert src.health_check() == Health(state="ok")
