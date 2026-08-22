@@ -88,3 +88,21 @@ class TaskRepo:
     def delete(self, task_id: int) -> None:
         self.conn.execute("DELETE FROM tasks WHERE id=?", (task_id,))
         self.conn.commit()
+
+
+class SeenRepo:
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+
+    def is_new(self, item_id: str) -> bool:
+        """原子地查+写：若 item_id 未见过则记录并返回 True，否则返回 False。"""
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO seen_items(item_id, first_seen) VALUES(?, ?)",
+            (item_id, time.time()),
+        )
+        self.conn.commit()
+        return cur.rowcount == 1
+
+    def is_empty(self) -> bool:
+        row = self.conn.execute("SELECT 1 FROM seen_items LIMIT 1").fetchone()
+        return row is None

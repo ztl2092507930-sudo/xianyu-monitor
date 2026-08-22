@@ -46,3 +46,31 @@ def test_task_delete():
     tid = repo.upsert(Task(keyword="EOS R6"))
     repo.delete(tid)
     assert repo.list_enabled() == []
+
+
+from xianyu_monitor.store import SeenRepo
+
+
+def _seenrepo() -> tuple[sqlite3.Connection, SeenRepo]:
+    conn = get_connection(":memory:")
+    return conn, SeenRepo(conn)
+
+
+def test_seen_is_new_then_false():
+    conn, repo = _seenrepo()
+    assert repo.is_new("a1") is True
+    assert repo.is_new("a1") is False
+
+
+def test_seen_different_ids_independent():
+    conn, repo = _seenrepo()
+    assert repo.is_new("a1") is True
+    assert repo.is_new("a2") is True
+    assert repo.is_new("a1") is False
+
+
+def test_seen_is_empty():
+    conn, repo = _seenrepo()
+    assert repo.is_empty() is True
+    repo.is_new("a1")
+    assert repo.is_empty() is False
