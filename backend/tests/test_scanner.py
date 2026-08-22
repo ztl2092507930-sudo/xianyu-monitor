@@ -98,3 +98,20 @@ def test_stop_terminates_run_loop():
         await asyncio.wait_for(task, timeout=1)
 
     asyncio.run(driver())
+
+
+def test_async_on_match_is_awaited():
+    """on_match 可以是 async 函数，scanner.run_once 应 await 它。"""
+    batches = {"EOS R6": [
+        [Item(id="a1", title="EOS R6", price=9000, url="u1")],   # 第1批：冷启动静默
+        [Item(id="a2", title="EOS R6 99新", price=9500, url="u2")],   # 第2批：命中
+    ]}
+    tr, sr, mr, src, s = _setup(batches)
+    pushed = []
+
+    async def on_match(m):
+        pushed.append(m)
+
+    sc = Scanner(src, tr, sr, mr, s, on_match=on_match)
+    _run(sc, 2)
+    assert [m.item_id for m in pushed] == ["a2"]

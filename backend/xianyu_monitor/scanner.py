@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import time
 
 from xianyu_monitor.config import Settings
@@ -111,7 +112,9 @@ class Scanner:
                     )
                     self.match_repo.insert(m)
                     if self.on_match:
-                        self.on_match(m)
+                        result = self.on_match(m)
+                        if inspect.isawaitable(result):
+                            await result
             await asyncio.sleep(self.settings.task_spacing)
         if silence:
             self._silence_first = False
