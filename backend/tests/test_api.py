@@ -92,3 +92,82 @@ def test_delete_unknown_task_returns_404():
     client = TestClient(app)
     r = client.delete("/tasks/9999")
     assert r.status_code == 404
+
+
+def test_patch_task_updates_single_field_preserves_others():
+    """PATCH 只传 enabled=False，其余字段必须原样保留。"""
+    app, hub, _, task_repo = _build_app()
+    new_id = task_repo.upsert(Task(keyword="EOS R6", price_min=8000,
+                                   price_max=12000, exclude_words=["回收"],
+                                   enabled=True))
+    client = TestClient(app)
+    r = client.patch(f"/tasks/{new_id}", json={"enabled": False})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == new_id
+    assert body["enabled"] is False
+    assert body["keyword"] == "EOS R6"
+    assert body["price_min"] == 8000
+    assert body["price_max"] == 12000
+    assert body["exclude_words"] == ["回收"]
+    persisted = task_repo.list_all()[0]
+    assert persisted.enabled is False
+    assert persisted.keyword == "EOS R6"
+
+
+def test_patch_task_updates_multiple_fields():
+    """PATCH 同时改 keyword 与 price_max，未提供的 price_min 保留。"""
+    app, hub, _, task_repo = _build_app()
+    new_id = task_repo.upsert(Task(keyword="EOS R6", price_min=8000,
+                                   price_max=12000, enabled=True))
+    client = TestClient(app)
+    r = client.patch(f"/tasks/{new_id}", json={
+        "keyword": "EOS R6 II", "price_max": 15000,
+    })
+    assert r.status_code == 200
+    body = r.json()
+    assert body["keyword"] == "EOS R6 II"
+    assert body["price_max"] == 15000
+    assert body["price_min"] == 8000
+
+
+def test_patch_task_replace_exclude_words_list():
+    """PATCH exclude_words 整体替换为新列表。"""
+    app, hub, _, task_repo = _build_app()
+    new_id = task_repo.upsert(Task(keyword="Z6", exclude_words=["回收"]))
+    client = TestClient(app)
+    r = client.patch(f"/tasks/{new_id}", json={"exclude_words": ["回收", "换购"]})
+    assert r.status_code == 200
+    assert r.json()["exclude_words"] == ["回收", "换购"]
+    assert task_repo.list_all()[0].exclude_words == ["回收", "换购"]
+
+
+def test_patch_task_clear_price_with_explicit_null():
+    """显式传 null 应清空字段（区别于未提供=保留）。"""
+    app, hub, _, task_repo = _build_app()
+    new_id = task_repo.upsert(Task(keyword="Z6", price_min=5000, price_max=10000))
+    client = TestClient(app)
+    r = client.patch(f"/tasks/{new_id}", json={"price_min": None})
+    assert r.status_code == 200
+    assert r.json()["price_min"] is None
+    assert r.json()["price_max"] == 10000  # 未提供，保留
+
+
+def test_patch_unknown_task_returns_404():
+    app, hub, _, _ = _build_app()
+    client = TestClient(app)
+    r = client.patch("/tasks/9999", json={"enabled": False})
+    assert r.status_code == 404
+
+
+def test_patch_empty_body_returns_task_unchanged():
+    """空 body 的 PATCH 不修改任何字段，返回当前任务。"""
+    app, hub, _, task_repo = _build_app()
+    new_id = task_repo.upsert(Task(keyword="Z6", price_min=5000, enabled=True))
+    client = TestClient(app)
+    r = client.patch(f"/tasks/{new_id}", json={})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["keyword"] == "Z6"
+    assert body["price_min"] == 5000
+    assert body["enabled"] is True

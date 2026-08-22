@@ -48,3 +48,12 @@ class TaskCreate(BaseModel):
     price_max: int | None = None
     exclude_words: list[str] = Field(default_factory=list)
     enabled: bool = True
+
+
+class TaskUpdate(BaseModel):
+    """PATCH 部分更新；未提供的字段保留原值，显式 null 表示清空。"""
+    keyword: str | None = None
+    price_min: int | None = None
+    price_max: int | None = None
+    exclude_words: list[str] | None = None
+    enabled: bool | None = None
