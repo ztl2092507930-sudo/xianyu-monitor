@@ -1,5 +1,7 @@
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, WebSocket, HTTPException
+from pydantic import BaseModel, Field
 
+from xianyu_monitor.models import Task, TaskCreate
 from xianyu_monitor.push import PushHub
 
 
@@ -19,6 +21,27 @@ def create_app(*, task_repo, match_repo, health_repo, push_hub: PushHub, scanner
     @app.get("/tasks")
     def list_tasks():
         return [_task_to_dict(t) for t in task_repo.list_all()]
+
+    @app.post("/tasks", status_code=201)
+    def create_task(body: TaskCreate):
+        task = Task(
+            keyword=body.keyword,
+            price_min=body.price_min,
+            price_max=body.price_max,
+            exclude_words=body.exclude_words,
+            enabled=body.enabled,
+        )
+        new_id = task_repo.upsert(task)
+        task.id = new_id
+        return _task_to_dict(task)
+
+    @app.delete("/tasks/{task_id}", status_code=204)
+    def delete_task(task_id: int):
+        existing = [t for t in task_repo.list_all() if t.id == task_id]
+        if not existing:
+            raise HTTPException(status_code=404, detail="task not found")
+        task_repo.delete(task_id)
+        return None
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):

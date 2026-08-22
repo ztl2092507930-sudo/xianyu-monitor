@@ -37,3 +37,14 @@ class Match:
 class Health:
     state: str = "ok"      # ok | rate_limited | captcha | down
     detail: str = ""
+
+
+from pydantic import BaseModel, Field
+
+
+class TaskCreate(BaseModel):
+    keyword: str
+    price_min: int | None = None
+    price_max: int | None = None
+    exclude_words: list[str] = Field(default_factory=list)
+    enabled: bool = True

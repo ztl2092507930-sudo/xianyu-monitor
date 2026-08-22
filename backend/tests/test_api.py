@@ -49,3 +49,46 @@ def test_list_tasks_returns_all_including_disabled():
     assert keywords == {"EOS R6", "Z6"}
     z6 = next(t for t in data if t["keyword"] == "Z6")
     assert z6["enabled"] is False
+
+
+def test_create_task_returns_201_with_id():
+    app, hub, _, task_repo = _build_app()
+    client = TestClient(app)
+    r = client.post("/tasks", json={
+        "keyword": "EOS R6",
+        "price_min": 8000,
+        "price_max": 12000,
+        "exclude_words": ["回收"],
+        "enabled": True,
+    })
+    assert r.status_code == 201
+    body = r.json()
+    assert body["id"] > 0
+    assert body["keyword"] == "EOS R6"
+    assert body["enabled"] is True
+    tasks = task_repo.list_all()
+    assert len(tasks) == 1
+    assert tasks[0].keyword == "EOS R6"
+
+
+def test_create_task_keyword_required():
+    app, hub, _, _ = _build_app()
+    client = TestClient(app)
+    r = client.post("/tasks", json={"price_min": 100})
+    assert r.status_code == 422
+
+
+def test_delete_task_returns_204_and_removes():
+    app, hub, _, task_repo = _build_app()
+    new_id = task_repo.upsert(Task(keyword="Z6", price_min=5000, price_max=10000))
+    client = TestClient(app)
+    r = client.delete(f"/tasks/{new_id}")
+    assert r.status_code == 204
+    assert task_repo.list_all() == []
+
+
+def test_delete_unknown_task_returns_404():
+    app, hub, _, _ = _build_app()
+    client = TestClient(app)
+    r = client.delete("/tasks/9999")
+    assert r.status_code == 404
