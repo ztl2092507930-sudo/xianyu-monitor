@@ -69,4 +69,13 @@ class XianyuCliItemSource:
         return items
 
     def health_check(self) -> Health:
-        raise NotImplementedError  # Task 5 实现
+        try:
+            out = self._runner(["xianyu", "status"])
+        except Exception as e:
+            return Health(state="down", detail=str(e))
+        low = out.lower()
+        if "not logged in" in low or "未登录" in out or "not logged" in low:
+            return Health(state="captcha", detail="not logged in, run `xianyu login`")
+        if "logged in" in low or "已登录" in out:
+            return Health(state="ok")
+        return Health(state="captcha", detail="login status unknown, run `xianyu login`")

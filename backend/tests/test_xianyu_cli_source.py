@@ -92,3 +92,28 @@ def test_storage_state_adds_flag():
     _src(runner, storage_state="./state.json").search("k")
     assert "--storage-state" in captured["args"]
     assert "./state.json" in captured["args"]
+
+
+def test_health_ok_when_logged_in():
+    def runner(args):
+        assert args == ["xianyu", "status"]
+        return "Logged in as user 123"
+    assert _src(runner).health_check().state == "ok"
+
+
+def test_health_captcha_when_not_logged_in():
+    def runner(args):
+        return "Not logged in"
+    assert _src(runner).health_check().state == "captcha"
+
+
+def test_health_captcha_when_unknown():
+    def runner(args):
+        return "??"
+    assert _src(runner).health_check().state == "captcha"
+
+
+def test_health_down_on_runner_error():
+    def runner(args):
+        raise RuntimeError("boom")
+    assert _src(runner).health_check().state == "down"
