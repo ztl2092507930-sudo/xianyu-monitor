@@ -72,7 +72,7 @@ fun AboutScreen() {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "默认后端地址：http://192.168.1.100:8000（可在登录或设置页修改）",
+                        "默认后端地址：http://10.0.2.2:8000（模拟器；真机请在登录或设置页手输后端地址）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

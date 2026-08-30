@@ -14,7 +14,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 object SessionManager {
 
-    private const val DEFAULT_SERVER_URL = "http://192.168.1.100:8000"
+    // 模拟器默认指向宿主机；真机需在登录页手输局域网/公网地址
+    private const val DEFAULT_SERVER_URL = "http://10.0.2.2:8000"
 
     private val KEY_TOKEN = stringPreferencesKey("token")
     private val KEY_USERNAME = stringPreferencesKey("username")

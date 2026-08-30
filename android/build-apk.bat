@@ -4,7 +4,7 @@ set JAVA_HOME=C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot
 set ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk
 set ANDROID_SDK_ROOT=%ANDROID_HOME%
 set PATH=%JAVA_HOME%\bin;%PATH%
-cd /d "c:\Users\xiaozhou\Documents\trae_projects\11111\android"
+cd /d "%~dp0"
 
 echo ===== Java version =====
 java -version

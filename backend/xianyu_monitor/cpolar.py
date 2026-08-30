@@ -1,6 +1,7 @@
 import asyncio
 import glob as _glob
 import logging
+import os as _os
 import re as _re
 import shutil
 import subprocess
@@ -14,9 +15,9 @@ _log = logging.getLogger(__name__)
 DEFAULT_LOCAL_API_PORT = 9200
 # 我们关心的本地后端端口（cpolar tunnel 映射到此端口）
 TARGET_LOCAL_PORT = 8000
-# cpolar 服务日志目录（Windows 默认路径）
+# cpolar 服务日志目录（Windows 默认路径；用户目录动态解析，不硬编码用户名）
 _DEFAULT_LOG_DIRS = (
-    r"C:\Users\xiaozhou\.cpolar\logs",
+    _os.path.expandvars(r"%USERPROFILE%\.cpolar\logs"),
     r"C:\ProgramData\cpolar\logs",
     r"C:\Windows\System32\config\systemprofile\.cpolar\logs",
     r"C:\Windows\SysWOW64\config\systemprofile\.cpolar\logs",

@@ -26,7 +26,14 @@ object ApiClient {
     }
 
     private fun okHttp(): OkHttpClient {
-        val logger = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY }
+        val logger = HttpLoggingInterceptor().apply {
+            // release 包降级为 BASIC，避免把请求体（含登录密码）全量打进日志
+            level = if (io.trae.xianyu.BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.BASIC
+            }
+        }
         return OkHttpClient.Builder()
             .addInterceptor(logger)
             .connectTimeout(15, TimeUnit.SECONDS)
