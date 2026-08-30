@@ -1,3 +1,4 @@
+# ============ 本地环境 & 临时 & IDE ============
 # Python
 __pycache__/
 *.py[cod]
@@ -8,3 +9,92 @@ build/
 dist/
 .venv/
 venv/
+env/
+*.egg/
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Trae / OpenClaw 本地会话 & 凭据（绝对不可入库！）
+.openclaw/
+.superpowers/
+.agents/
+.claude/
+.trae/
+
+# ============ 本地临时脚本 / 探针 / 压测（不入库）============
+# 前缀约定：以下划线开头的 Python 脚本一律视为临时调试脚本
+**/_*.py
+# 例外：正式端口转发脚本（START-backend.bat 引用）
+!backend/_portfwd_8080_to_8000.py
+
+# 调试用的 mock/demo/一次性脚本
+backend/mock_demo_iphone15.py
+backend/punish_qr.py
+backend/smoke_xianyu.py
+
+# ============ 日志 ============
+*.log
+*.log.*
+debug.log
+
+# ============ 数据库（含用户会话/token/匹配历史，隐私敏感！）============
+*.db
+*.db-shm
+*.db-wal
+xianyu.db
+smoke.db
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+
+# ============ 安卓构建产物 ============
+android/app/build/
+android/app/release/
+android/.gradle/
+android/build/
+build-log.txt
+build-exit.txt
+*.apk
+
+# ============ 杂项 ============
+punish_qr.png
+jdk17-install.txt
+
+# ============ xianyu-cli 登录态（不在仓库里，但防意外复制进来）============
+storage-state.json
+cookies.json
+
+# ============ 便携运行时 / 二进制大文件（不入库）============
+xianyu-monitor-portable/
+python-embed.zip
+
+# ============ 账号数据目录（登录态 / 二维码图片等运行产物）============
+backend/accounts/
+
+# ============ cpolar 本机配置（含隧道配置，不入库）============
+cpolar-setup/
+
+# ============ 本地临时文件（Tailscale 引导 / Office 锁文件）============
+**/_ts_*
+~$*
+
+# ============ 个人工具脚本（不入库）============
+start_claude.bat
+start_claude.ps1
+claude_deepseek.bat
+
+# ============ 内部业务文档（不公开）============
+/项目总结.md
+/项目总结.docx
+/闲鱼监控项目总结.docx
+/闲鱼上新监控-项目白皮书.md
+/跨电脑迁移指南.md
+/闲鱼上新监控-项目白皮书.docx
+/闲鱼上新监控-项目总结.docx
+PROJECT_PACKAGE.txt

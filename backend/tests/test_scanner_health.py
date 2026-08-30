@@ -3,7 +3,7 @@ import asyncio
 from xianyu_monitor.config import Settings
 from xianyu_monitor.models import Health, Item, Task
 from xianyu_monitor.scanner import Scanner
-from xianyu_monitor.store import get_connection, TaskRepo, SeenRepo, MatchRepo, HealthRepo
+from xianyu_monitor.store import get_connection, TaskRepo, SeenRepo, MatchRepo, HealthRepo, UsersRepo
 
 
 def _settings(fail_threshold=2, empty_streak_threshold=2):
@@ -14,11 +14,14 @@ def _settings(fail_threshold=2, empty_streak_threshold=2):
 
 def _repos():
     conn = get_connection(":memory:")
-    return conn, TaskRepo(conn), SeenRepo(conn), MatchRepo(conn), HealthRepo(conn)
+    ur = UsersRepo(conn)
+    u = ur.add("health_user", role="admin")
+    uid = u.id or 0
+    return conn, TaskRepo(conn), SeenRepo(conn), MatchRepo(conn), HealthRepo(conn), uid
 
 
-def _task(tr):
-    tr.upsert(Task(keyword="EOS R6", price_min=1, price_max=999999))
+def _task(tr, uid):
+    tr.upsert(Task(owner_id=uid, keyword="EOS R6", price_min=1, price_max=999999))
 
 
 class RaisingSource:
@@ -53,7 +56,7 @@ class ResumeSource:
 
 
 def test_search_exception_alerts_at_threshold():
-    conn, tr, sr, mr, hr = _repos(); _task(tr); s = _settings()
+    conn, tr, sr, mr, hr, uid = _repos(); _task(tr, uid); s = _settings()
     events = []
     sc = Scanner(RaisingSource(), tr, sr, mr, s, health_repo=hr,
                  on_health=events.append, source_name="xianyu")
@@ -65,7 +68,7 @@ def test_search_exception_alerts_at_threshold():
 
 
 def test_search_exception_below_threshold_keeps_running():
-    conn, tr, sr, mr, hr = _repos(); _task(tr)
+    conn, tr, sr, mr, hr, uid = _repos(); _task(tr, uid)
     s = _settings(fail_threshold=5, empty_streak_threshold=99)
     events = []
     sc = Scanner(RaisingSource(), tr, sr, mr, s, health_repo=hr,
@@ -77,7 +80,7 @@ def test_search_exception_below_threshold_keeps_running():
 
 
 def test_empty_streak_triggers_health_check_and_stops_on_captcha():
-    conn, tr, sr, mr, hr = _repos(); _task(tr); s = _settings()
+    conn, tr, sr, mr, hr, uid = _repos(); _task(tr, uid); s = _settings()
     events = []
     sc = Scanner(EmptySource(), tr, sr, mr, s, health_repo=hr,
                  on_health=events.append, source_name="xianyu")
@@ -88,7 +91,7 @@ def test_empty_streak_triggers_health_check_and_stops_on_captcha():
 
 
 def test_recovery_after_stop_resumes_and_pushes():
-    conn, tr, sr, mr, hr = _repos(); _task(tr); s = _settings()
+    conn, tr, sr, mr, hr, uid = _repos(); _task(tr, uid); s = _settings()
     pushed, events = [], []
     src = ResumeSource()
     sc = Scanner(src, tr, sr, mr, s, on_match=pushed.append,

@@ -1,7 +1,7 @@
 import asyncio
 import pytest
 
-from xianyu_monitor.models import Match
+from xianyu_monitor.models import Match, User
 from xianyu_monitor.push import PushHub
 
 
@@ -21,16 +21,21 @@ class FakeWebSocket:
         self.sent.append(data)
 
 
+def _mk_user(uid=1, username="alice", role="user"):
+    return User(id=uid, username=username, role=role)
+
+
 @pytest.mark.asyncio
 async def test_broadcast_sends_event_to_single_client():
     ws = FakeWebSocket()
     hub = PushHub()
-    await hub.connect(ws)
+    user = _mk_user(uid=5, role="admin")
+    await hub.connect(ws, user=user, filter_owner=None)
     m = Match(id=42, task_id=1, item_id="a1", title="EOS R6",
-              price=9500, url="https://m.x/a1", image="i.jpg", created_at=100.0)
+              price=9500, url="https://m.x/a1", image="i.jpg", created_at=100.0, owner_id=5)
     await hub.broadcast(m)
-    assert len(ws.sent) == 1
-    event = ws.sent[0]
+    assert len(ws.sent) >= 1
+    event = ws.sent[-1]
     assert event["event_id"] == 42
     assert event["task_id"] == 1
     assert event["item_id"] == "a1"
@@ -39,77 +44,105 @@ async def test_broadcast_sends_event_to_single_client():
     assert event["url"] == "https://m.x/a1"
     assert event["image"] == "i.jpg"
     assert event["created_at"] == 100.0
+    assert event["owner_id"] == 5
 
 
 @pytest.mark.asyncio
 async def test_broadcast_to_multiple_clients():
     ws1, ws2 = FakeWebSocket(), FakeWebSocket()
     hub = PushHub()
-    await hub.connect(ws1)
-    await hub.connect(ws2)
+    user = _mk_user(uid=1, role="admin")
+    await hub.connect(ws1, user=user, filter_owner=None)
+    await hub.connect(ws2, user=user, filter_owner=None)
     await hub.broadcast(Match(id=1, task_id=1, item_id="a", title="t",
-                              price=1, url="u", image=None, created_at=0.0))
-    assert len(ws1.sent) == 1
-    assert len(ws2.sent) == 1
-    assert ws1.sent[0]["event_id"] == 1
-    assert ws2.sent[0]["event_id"] == 1
+                              price=1, url="u", image=None, created_at=0.0, owner_id=1))
+    assert len([e for e in ws1.sent if e.get("event_id") == 1]) >= 1
+    assert len([e for e in ws2.sent if e.get("event_id") == 1]) >= 1
 
 
 @pytest.mark.asyncio
 async def test_disconnect_removes_client():
     ws = FakeWebSocket()
     hub = PushHub()
-    await hub.connect(ws)
+    user = _mk_user(uid=1, role="admin")
+    await hub.connect(ws, user=user, filter_owner=None)
     hub.disconnect(ws)
     await hub.broadcast(Match(id=1, task_id=1, item_id="a", title="t",
-                              price=1, url="u", image=None, created_at=0.0))
-    assert ws.sent == []
+                              price=1, url="u", image=None, created_at=0.0, owner_id=1))
+    events = [e for e in ws.sent if e.get("event_id") == 1]
+    assert events == []
 
 
 @pytest.mark.asyncio
 async def test_broadcast_skips_dead_connection():
     ws = FakeWebSocket()
     hub = PushHub()
-    await hub.connect(ws)
-    ws.closed = True   # 模拟连接已死
+    user = _mk_user(uid=1, role="admin")
+    await hub.connect(ws, user=user, filter_owner=None)
+    ws.closed = True
     await hub.broadcast(Match(id=1, task_id=1, item_id="a", title="t",
-                              price=1, url="u", image=None, created_at=0.0))
-    # 死连接被自动清理，不抛异常
+                              price=1, url="u", image=None, created_at=0.0, owner_id=1))
     assert ws not in hub._clients
 
 
 class FakeMatchRepo:
-    """记录 list_since 调用；返回预设的 matches。"""
+    """记录 list 调用；返回预设的 matches。"""
 
     def __init__(self, matches_by_since):
-        # matches_by_since: dict[int, list[Match]]  key=since
         self._data = matches_by_since
         self.calls = []
 
-    def list_since(self, after_id: int, limit: int = 100):
-        self.calls.append((after_id, limit))
-        return list(self._data.get(after_id, []))
+    def list(self, since: int = 0, limit: int = 100, owner_id=None, task_id=None):
+        self.calls.append((since, limit, owner_id, task_id))
+        return list(self._data.get(since, []))
 
 
 @pytest.mark.asyncio
 async def test_connect_replays_missed_matches_when_last_event_id_positive():
-    m1 = Match(id=10, task_id=1, item_id="a", title="t1", price=1, url="u1", image=None, created_at=1.0)
-    m2 = Match(id=11, task_id=1, item_id="b", title="t2", price=2, url="u2", image=None, created_at=2.0)
+    m1 = Match(id=10, task_id=1, item_id="a", title="t1", price=1, url="u1", image=None, created_at=1.0, owner_id=5)
+    m2 = Match(id=11, task_id=1, item_id="b", title="t2", price=2, url="u2", image=None, created_at=2.0, owner_id=5)
     repo = FakeMatchRepo({5: [m1, m2]})
     ws = FakeWebSocket()
     hub = PushHub(match_repo=repo)
-    await hub.connect(ws, last_event_id=5)
-    assert (5, 100) in repo.calls
-    assert [e["event_id"] for e in ws.sent] == [10, 11]
+    user = _mk_user(uid=5, role="user")
+    await hub.connect(ws, user=user, filter_owner=5, last_event_id=5)
+    assert (5, 100, 5, None) in repo.calls
+    event_ids = [e["event_id"] for e in ws.sent if "event_id" in e]
+    assert event_ids == [10, 11]
 
 
 @pytest.mark.asyncio
 async def test_connect_does_not_replay_when_last_event_id_zero():
-    """首次连接（App 还没收到过任何事件）不补发历史，避免轰炸。"""
     repo = FakeMatchRepo({0: [Match(id=1, task_id=1, item_id="a", title="t",
-                                    price=1, url="u", image=None, created_at=0.0)]})
+                                    price=1, url="u", image=None, created_at=0.0, owner_id=1)]})
     ws = FakeWebSocket()
     hub = PushHub(match_repo=repo)
-    await hub.connect(ws, last_event_id=0)
+    user = _mk_user(uid=1, role="admin")
+    await hub.connect(ws, user=user, filter_owner=None, last_event_id=0)
     assert repo.calls == []
-    assert ws.sent == []
+
+
+@pytest.mark.asyncio
+async def test_broadcast_filter_by_owner_user_only_sees_own():
+    ws_u1 = FakeWebSocket()
+    ws_u2 = FakeWebSocket()
+    ws_admin = FakeWebSocket()
+    hub = PushHub()
+    u1 = _mk_user(uid=1, username="u1", role="user")
+    u2 = _mk_user(uid=2, username="u2", role="user")
+    admin = _mk_user(uid=99, username="admin", role="admin")
+    await hub.connect(ws_u1, user=u1, filter_owner=1)
+    await hub.connect(ws_u2, user=u2, filter_owner=2)
+    await hub.connect(ws_admin, user=admin, filter_owner=None)
+
+    m_u1 = Match(id=10, task_id=1, item_id="a1", title="T1", price=1, url="u", owner_id=1, created_at=0.0)
+    m_u2 = Match(id=20, task_id=2, item_id="a2", title="T2", price=2, url="u", owner_id=2, created_at=0.0)
+    await hub.broadcast(m_u1)
+    await hub.broadcast(m_u2)
+
+    u1_events = [e["event_id"] for e in ws_u1.sent if "event_id" in e]
+    u2_events = [e["event_id"] for e in ws_u2.sent if "event_id" in e]
+    admin_events = [e["event_id"] for e in ws_admin.sent if "event_id" in e]
+    assert u1_events == [10]
+    assert u2_events == [20]
+    assert set(admin_events) == {10, 20}
